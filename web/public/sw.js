@@ -1,5 +1,5 @@
-const CACHE = 'pributky-v45';
-const SHELL = ['./', 'index.html', 'style.css?v=45', 'app.js?v=45', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+const CACHE = 'pributky-v44';
+const SHELL = ['./', 'index.html', 'style.css?v=34', 'app.js?v=34', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
