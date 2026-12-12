@@ -768,7 +768,9 @@ const deLat = t => String(t).replace(/[A-Za-zА-Яа-яІіЇїЄєҐґ']+/g, w 
 // SMS повністю латиницею («Na Vash rahunok … zarahovano … UAH») → кирилиця
 const TL = [['shch', 'щ'], ['zh', 'ж'], ['kh', 'х'], ['ts', 'ц'], ['ch', 'ч'], ['sh', 'ш'], ['ya', 'я'], ['yu', 'ю'], ['ye', 'є'], ['yi', 'ї'], ['ia', 'я'], ['iu', 'ю'], ['ie', 'є'],
   ['a', 'а'], ['b', 'б'], ['v', 'в'], ['h', 'х'], ['g', 'г'], ['d', 'д'], ['e', 'е'], ['z', 'з'], ['y', 'и'], ['i', 'і'], ['j', 'й'], ['k', 'к'], ['l', 'л'], ['m', 'м'], ['n', 'н'], ['o', 'о'], ['p', 'п'], ['r', 'р'], ['s', 'с'], ['t', 'т'], ['u', 'у'], ['f', 'ф'], ['c', 'ц'], ['w', 'в'], ['x', 'кс'], ['q', 'к']];
-const translitUa = t => /[А-Яа-яІіЇїЄєҐґ]/.test(t) ? t : String(t).replace(/[A-Za-z]+/g, w => {
+// банківські слова латиницею в змішаному тексті («Perekaz: 7670.00 UAH Картка #4170»)
+const BANKW = /^(perekaz|popovnen|zarahov|zarahuv|spysan|oplat|vidmov|nadhodzh|nadiish|vyplat|zarobit|kartk|rahun|balans|dostupn|povernen)/i;
+const translitUa = t => /[А-Яа-яІіЇїЄєҐґ]/.test(t) ? String(t).replace(/[A-Za-z]+/g, w => BANKW.test(w) ? translitUa(w) : w) : String(t).replace(/[A-Za-z]+/g, w => {
   if (/^(UAH|USD|EUR|PLN|GBP|VISA|MASTERCARD|MC|PIN|OTP|SMS|ATM|POS|ID)$/i.test(w) || (w.length > 1 && w === w.toUpperCase() && !/[aeiouy]/i.test(w))) return w;
   let lw = w.toLowerCase(), o = '';
   for (let i = 0; i < lw.length;) { const m = TL.find(([a]) => lw.startsWith(a, i)); if (m) { o += m[1]; i += m[0].length; } else { o += lw[i]; i++; } }
@@ -1193,13 +1195,13 @@ function parseTransfer(raw, who) {
     sign = m[1]; amount = parseFloat(m[2].replace(/[\s ]/g, '').replace(',', '.')); break;
   }
   if (!(amount > 0)) return { ignore: true };
-  const refs = [...raw.matchAll(/(?:\*|•|×|x|X)+\s?(\d{4})\b|\b\d{4}\s?\*{2,}\s?\*{0,4}\s?(\d{4})\b/g)].map(z => z[1] || z[2]);
+  const refs = [...raw.matchAll(/(?:\*|•|×|x|X|#)+\s?(\d{4})\b|\b\d{4}\s?\*{2,}\s?\*{0,4}\s?(\d{4})\b/g)].map(z => z[1] || z[2]);
   const mine = famCards().filter(c => c.owner === who).map(c => c.last4), fam = famCards().map(c => c.last4);
   const other = refs.filter(r => !mine.includes(r));
   if (other.some(r => fam.includes(r))) return { ignore: true, internal: true };
   const incoming = sign === '+' || /ПЕРЕКАЗ ВІД|ЗАРАХУВАН|НАДХОДЖ|ОТРИМАН/.test(U);
-  const who2 = raw.replace(/(БАЛ\.?|БАЛАНС|ДОСТУПНО|ЗАЛИШОК)[^]*$/i, '').replace(AMT, ' ').replace(/PRIVAT24:?|ПРИВАТ24:?|ПЕРЕКАЗ\w*|НА КАРТКУ|З КАРТКИ|(?<![А-ЯІЇЄҐA-Zа-яіїєґa-z])(?:ВІД|НА)(?![А-ЯІЇЄҐA-Zа-яіїєґa-z])|\*+\s?\d{4}|\d{4}\s?\*+\s?\d{4}|[•×]+\s?\d{4}/gi, ' ').replace(/[.:;,]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return { transfer: true, incoming, amount: Math.round(amount * 100) / 100, note: (incoming ? 'Переказ від ' : 'Переказ ') + (who2 || '').slice(0, 30) };
+  const who2 = raw.replace(/(БАЛ\.?|БАЛАНС|ДОСТУПНО|ЗАЛИШОК)[^]*$/i, '').replace(AMT, ' ').replace(/PRIVAT24:?|ПРИВАТ24:?|ПЕРЕКАЗ\w*|НА КАРТКУ|З КАРТКИ|КАРТКА|КРЕДИТНИЙ ЛІМІТ|(?<![А-ЯІЇЄҐA-Zа-яіїєґa-z])(?:ВІД|НА)(?![А-ЯІЇЄҐA-Zа-яіїєґa-z])|[*#]+\s?\d{4}|\d{4}\s?\*+\s?\d{4}|[•×]+\s?\d{4}/gi, ' ').replace(/[.:;,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return { transfer: true, incoming, amount: Math.round(amount * 100) / 100, note: (incoming ? 'Переказ від ' : 'Переказ ') + ((who2 || '').slice(0, 30) || (refs[0] ? 'з картки •• ' + refs[0] : 'на сторонню картку')) };
 }
 
 // --- запитання «що за витрата?» для записів, які потрапили в «Різне» ---
@@ -1428,7 +1430,7 @@ function parseIncome(raw, who, at0) {
     sign = m[1]; amount = parseFloat(m[2].replace(/[\s ]/g, '').replace(',', '.')); break;
   }
   if (!(amount > 0) || sign === '-' || sign === '−') return null;
-  const refs = [...raw.matchAll(/(?:\*|•|×|x|X)+\s?(\d{4})\b|\b\d{4}\s?\*{2,}\s?\*{0,4}\s?(\d{4})\b/g)].map(z => z[1] || z[2]);
+  const refs = [...raw.matchAll(/(?:\*|•|×|x|X|#)+\s?(\d{4})\b|\b\d{4}\s?\*{2,}\s?\*{0,4}\s?(\d{4})\b/g)].map(z => z[1] || z[2]);
   const acc = [...raw.matchAll(/РАХУН[А-ЯІЇЄа-яіїє]*\s*(?:№\s*)?(?:UA)?\d*(\d{4})(?:\.\d{3})?\b/gi)].map(z => z[1]);
   refs.push(...acc);
   const cards = famCards(), byL4 = l => cards.find(c => c.last4 === l || c.acct === l);
