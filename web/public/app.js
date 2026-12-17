@@ -851,7 +851,7 @@ const voiceSupported = () => NATIVE ? typeof window.Android.startVoice === 'func
 function voiceSection() {
   const ok = voiceSupported(), on = voiceOn() && ok;
   return '<section class="card"><div class="vhead"><span class="si">🎤</span><span class="sc"><b>Голосовий запис</b><small>' +
-    (ok ? 'Довго натисни вкладку «Витрачено» і скажи: спершу суму, потім на що — стаття визначається сама (якщо не вдалось — «Різне»). Довго натисни «Купити / Зробити» і скажи «потрібно купити…», «потрібно зробити…» або «заплановано…» — запишеться у відповідний список (кількість товарів теж). Ці слова працюють і з вкладки «Витрачено».' : 'Потрібне оновлення застосунку — натисни «Перевірити оновлення застосунку» внизу.') +
+    (ok ? 'Витрата: затисни вкладку «Витрачено» і скажи суму, потім на що — стаття визначиться сама (інакше «Різне»). Списки: затисни «Купити / Зробити» і скажи «купити…», «зробити…» або «заплановано…» — запишеться у відповідну групу (кількість товарів теж; без ключового слова — у «Купити»).' : 'Потрібне оновлення застосунку — натисни «Перевірити оновлення застосунку» внизу.') +
     '</small></span><button class="tgl' + (on ? ' on' : '') + '" data-act="vtoggle"' + (ok ? '' : ' disabled') + ' aria-label="Голосовий запис"><i></i></button></div>' +
     (on ? '<div class="grid2"><button class="btn ghost" data-act="vtry">🎤 Витрата</button><button class="btn ghost" data-act="vtryl">🎤 Купити / Зробити</button></div>' : '') + '</section>';
 }
@@ -920,7 +920,7 @@ function voiceCat(note) {
   const c2 = catByShop(note); return c2.cat || 'other';
 }
 // ---------- голосом у «Купити / Зробити / Заплановано» ----------
-const VL_TRIG = /(?:^|[\s,.;!?])(?:(?:мені|нам|ще|треба|також)\s+)?(потрібно|потрібен|потрібна|потрібні|треба|необхідно|слід)\s+(купити|придбати|зробити)|(?:^|[\s,.;!?])(заплановано|запланувати|заплануй|нагадай(?:\s+мені)?|нагадування)(?=[\s,.:]|$)|(?:^|[\s,.;!?])(купити|зробити)(?=\s*[:,])/gi;
+const VL_TRIG = /(?:^|[\s,.;!?])(?:(?:мені|нам|ще|треба|також)\s+)?(потрібно|потрібен|потрібна|потрібні|треба|необхідно|слід)\s+(купити|придбати|зробити)|(?:^|[\s,.;!?])(заплановано|запланувати|заплануй|нагадай(?:\s+мені)?|нагадування)(?=[\s,.:]|$)|(?:^|[\s,.;!?])(купити|зробити)(?=[\s,.:;!?]|$)/gi;
 const VL_NUM = { ...UNITS, 'пів': 0.5, 'півтора': 1.5, 'одне': 1, 'одного': 1, 'двоє': 2, 'двох': 2, 'троє': 3, 'трьох': 3, 'четверо': 4, 'чотирьох': 4, "п'ятеро": 5, 'десяток': 10, 'дюжину': 12, 'пару': 2, 'пара': 2 };
 const VL_UNITS = [
   [/^(кілограм[а-яіїє]*|кіло|кг)$/i, 'кг'], [/^(грам[а-яіїє]*|гр|г)$/i, 'г'], [/^(літр[а-яіїє]*|л)$/i, 'л'], [/^(мілілітр[а-яіїє]*|мл)$/i, 'мл'],
@@ -1042,7 +1042,7 @@ function vlSplit(text) {
     last = { l, start: m.index + m[0].length }; parts.push(last);
   }
   if (last) last.end = s.length;
-  return parts.map(p => ({ l: p.l, s: vlClean(s.slice(p.start, p.end)) })).filter(p => p.s);
+  return parts.map(p => ({ l: p.l, s: vlClean(vlClean(s.slice(p.start, p.end)).replace(/\s+(і|й|та|а|також|ще|і ще)$/i, '')) })).filter(p => p.s);
 }
 const vlHasTrig = text => { VL_TRIG.lastIndex = 0; return VL_TRIG.test(String(text || '').replace(/[’ʼ`]/g, "'")); };
 const vlFirst = text => { VL_TRIG.lastIndex = 0; const m = VL_TRIG.exec(String(text || '').replace(/[’ʼ`]/g, "'")); return m ? m.index : -1; };
@@ -1075,15 +1075,8 @@ function voiceLists(text, defL, pre) {
 function voiceFinish(text) {
   voiceUI('close');
   const mode = vMode; vMode = 'exp';
-  const fi = vlFirst(text);
-  if (fi >= 0 || mode === 'lists') {
-    const pre = fi > 0 ? String(text).slice(0, fi).trim() : '';
-    const rp = pre && parseVoice(pre);
-    let em = '';
-    if (rp) { const cat = rp.note ? voiceCat(rp.note) : 'other', now = new Date(); setDoc(doc(db, 'families', fid, 'months', now.getFullYear() + '-' + pad(now.getMonth() + 1)), { exp: { ['v' + newId()]: { who: me, cat, amount: String(rp.amount), note: rp.note || 'Голосовий запис', at: Date.now(), voice: true, ...(cat === 'other' ? { ask: true } : {}) } } }, { merge: true }); em = 'Витрата ' + fmt(rp.amount) + (rp.note ? ' · ' + rp.note : '') + ' → ' + CAT[cat].name; }
-    voiceLists(fi > 0 ? String(text).slice(fi) : text, mode === 'lists' ? 'buy' : '', em);
-    return;
-  }
+  // кнопка вирішує: «Купити / Зробити» — лише списки, «Витрачено» — лише витрати
+  if (mode === 'lists') { voiceLists(text, 'buy'); return; }
   const r = parseVoice(text);
   if (!r) { toast('🎤 Не зрозумів суму: «' + (text || '…') + '». Спробуй ще: спершу суму, потім на що.'); return; }
   const now = new Date(), m = now.getFullYear() + '-' + pad(now.getMonth() + 1);
@@ -1096,7 +1089,7 @@ function voiceFinish(text) {
 function voiceStart(mode) {
   if (!voiceSupported()) { toast('Голосовий запис недоступний на цьому телефоні'); return; }
   vText = ''; vMode = mode === 'lists' ? 'lists' : 'exp'; voiceUI('listen', '');
-  document.querySelector('#vov .vhint').innerHTML = vMode === 'lists' ? 'Скажи: «<b>потрібно купити</b> два літри молока, хліб і 10 яєць», «<b>потрібно зробити</b> полагодити кран», «<b>заплановано</b> завтра о 10:30 лікар»' : 'Скажи суму, потім на що. Напр.: «250 гривень хліб і молоко». Або «потрібно купити…», «потрібно зробити…», «заплановано…»';
+  document.querySelector('#vov .vhint').innerHTML = vMode === 'lists' ? 'Скажи: «<b>купити</b> два літри молока, хліб і 10 яєць», «<b>зробити</b> полагодити кран», «<b>заплановано</b> завтра о 10:30 лікар»' : 'Скажи суму, потім на що. Напр.: «250 гривень хліб і молоко»';
   if (navigator.vibrate) navigator.vibrate(40);
   if (NATIVE) { window.Android.startVoice(); return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
