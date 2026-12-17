@@ -1455,7 +1455,7 @@ function parseIncome(raw, who, at0) {
   if (pension && owner === 's') slot = 's_pension';
   else if (card && (card.role === 'pay_rw' || card.role === 'pay_ms')) {
     const base = card.role === 'pay_rw' ? 's_rw_' : 's_ms_';
-    const kind = /ПРЕМІ/.test(U) && base === 's_rw_' ? 'prem' : /БАНКЕТ/.test(U) && base === 's_rw_' ? 'banq' : /АВАНС/.test(U) ? 'av' : /ЗАРПЛАТ|ЗАРОБІТН|З\/П|\bЗП\b/.test(U) ? 'zp' : d.getDate() <= 15 ? 'zp' : 'av';
+    const kind = /ПРЕМІ/.test(U) && base === 's_rw_' ? 'prem' : /БАНКЕТ/.test(U) && base === 's_rw_' ? 'banq' : d.getDate() <= 15 ? 'zp' : 'av'; // роботодавці підписують і аванс, і з/п однаково — лише за датою
     if (kind === 'zp' && d.getDate() <= 15) month = prevMonth(cur);
     slot = base === 's_ms_' ? (kind === 'av' ? 's_ms_av' : 's_ms_zp') : kind === 'prem' ? 's_rw_prem' : kind === 'banq' ? 's_rw_banq' : 's_rw_' + kind + '_card';
   }
