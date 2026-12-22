@@ -712,7 +712,7 @@ function parseBankPush(text) {
   const raw = String(text || '').replace(/\s+/g, ' ').trim();
   const U = raw.toUpperCase();
   if (!raw || /ТЕСТ АВТОЗАПИСУ/.test(U)) return { test: true };
-  if (/ЗАПИТУ[ЄЕ] ОПЛАТ|ЗАПИТ НА ОПЛАТ|ЗАРАХУВАН|ЗАРАХОВАН|ПОПОВНЕН|НАДХОДЖЕН|ПЕРЕКАЗ|ПОВЕРНЕНН|ВІДМОВ|НЕВДАЛ|ВІДХИЛЕН|КОД ПІДТВЕРДЖ|ПАРОЛ|OTP|КЕШБЕК|CASHBACK|REFUND/.test(U)) return null;
+  if (/ЗАПИТУ[ЄЕ] ОПЛАТ|ЗАПИТ НА ОПЛАТ|ЗАРАХУВАН|ЗАРАХОВАН|ПОПОВНЕН|НАДХОДЖЕН|ПЕРЕКАЗ|ПОВЕРНЕН|ПОВЕРНУТ|ВІДМОВ|НЕВДАЛ|ВІДХИЛЕН|КОД ПІДТВЕРДЖ|ПАРОЛ|OTP|КЕШБЕК|CASHBACK|REFUND/.test(U)) return null;
   // 1) Google Гаманець: «SRIBLIANKA KASA 1 566,80 грн – Visa PrivatBank ••1043»
   const tail = '\\s*(?:грн|UAH|₴)\\s*[–—-]\\s*(?:Visa|Master\\s?card|Maestro|Мастеркард|Віза)';
   const t1 = String(text || '').replace(/[\r\n]+/g, ' ').trim();
@@ -753,7 +753,7 @@ const handledInbox = new Set();
 let unsubInbox = null;
 function subscribeInbox() {
   if (unsubInbox) unsubInbox();
-  unsubInbox = onSnapshot(collection(db, 'families', fid, 'inbox'), qs => qs.docs.forEach(d => handleInbox(d.id, d.data())), () => {});
+  unsubInbox = onSnapshot(collection(db, 'families', fid, 'inbox'), qs => qs.docs.map(d => [d.id, d.data()]).sort((a, b) => num(a[1].at) - num(b[1].at)).forEach(([i, x]) => handleInbox(i, x)), () => {});
 }
 // Одна оплата приходить двічі (Google Гаманець + Приват24) — зводимо в один запис:
 // назва магазину з Гаманця, стаття — з категорії Привату
@@ -778,6 +778,7 @@ const translitUa = t => /[А-Яа-яІіЇїЄєҐґ]/.test(t) ? String(t).repla
 });
 function classifyPush(text, who, at) {
   const norm = translitUa(deLat(String(text || ''))).replace(/\s+/g, ' ').trim();
+  if (/ПОВЕРНЕН|ПОВЕРНУТ|REFUND/i.test(norm)) return '↩ повернення — скасовує покупку';
   const inc = parseIncome(norm, who, at);
   if (inc && inc.ignore) return '↔ поповнення зі своєї картки — не дохід';
   if (inc && inc.income) return '<span style="color:#1E7A44">↓ ' + fmt(inc.amount) + ' → ' + (inc.slot ? esc(slotLabel(inc.slot)) + ' за ' + monthWord(inc.month).toLowerCase() : 'зарахування (запитає, куди)') + '</span>';
@@ -793,6 +794,23 @@ async function handleInbox1(id, x) {
   let at = num(x.at); at = at > 1e12 ? at : at > 1e9 ? at * 1000 : Date.now();
   const who = x.who === 'd' ? 'd' : 's';
   const norm = translitUa(deLat(String(x.text || ''))).replace(/\s+/g, ' ').trim();
+  // повернення коштів за покупку: скасовуємо відповідну автоматичну витрату, а не записуємо дохід
+  if (/ПОВЕРНЕН|ПОВЕРНУТ|REFUND/i.test(norm)) {
+    let ra = 0, mm; AMT.lastIndex = 0;
+    while ((mm = AMT.exec(norm))) { const bf = norm.slice(Math.max(0, mm.index - 14), mm.index).toUpperCase(); if (/БАЛ|ДОСТУП|ЗАЛИШ|ЛІМІТ/.test(bf)) continue; ra = parseFloat(mm[2].replace(/[\s ]/g, '').replace(',', '.')); break; }
+    let res = 'refund-none';
+    if (ra > 0) {
+      const ms = [...new Set([new Date(at), new Date(at - 864e5)].map(d => d.getFullYear() + '-' + pad(d.getMonth() + 1)))];
+      const seen = new Set();
+      const cand = recentAuto.map(e => ({ ...e, eid: e.id })).concat(ms.flatMap(m => Object.entries(mdata(m).exp || {}).map(([eid, e]) => ({ m, eid, ...e }))))
+        .filter(e => !e.gone && !seen.has(e.eid) && seen.add(e.eid))
+        .filter(e => e.auto && e.who === who && Math.abs(num(e.amount) - ra) < 0.01 && (e.at || 0) <= at && at - (e.at || 0) < 3 * 864e5)
+        .sort((a, b) => b.at - a.at)[0];
+      if (cand) { await setDoc(doc(db, 'families', fid, 'months', cand.m), { exp: { [cand.eid]: deleteField() } }, { merge: true }); res = 'refund ' + cand.note; recentAuto.filter(e => e.id === cand.eid).forEach(e => { e.gone = true; }); if (who === me) toast('↩ Повернення ' + fmt(ra) + ': витрату «' + (cand.note || '') + '» прибрано'); }
+    }
+    try { await deleteDoc(doc(db, 'families', fid, 'inbox', id)); saveLists({ blog: { ['b' + id]: { who, at, text: String(x.text || '').slice(0, 300), res } } }); } catch (e) {}
+    return;
+  }
   const inc = parseIncome(norm, who, at);
   const tr = inc ? null : parseTransfer(norm, who);
   const r = inc || tr ? null : parseBankPush(deLat(String(x.text || '')));
@@ -807,7 +825,7 @@ async function handleInbox1(id, x) {
     else if (r && r.test) { if (who === me) toast('✅ Автозапис працює: запис дійшов до застосунку'); }
     else if (r) {
       const d = new Date(at), m = d.getFullYear() + '-' + pad(d.getMonth() + 1);
-      const pool = recentAuto.concat(Object.entries((mdata(m).exp) || {}).map(([eid, e]) => ({ m, id: eid, ...e })));
+      const pool = recentAuto.filter(e => !e.gone).concat(Object.entries((mdata(m).exp) || {}).map(([eid, e]) => ({ m, id: eid, ...e })));
       const twin = pool.find(e => e.auto && e.who === who && e.src && e.src !== r.src && Math.abs(num(e.amount) - r.amount) < 0.01 && Math.abs((e.at || 0) - at) < 10 * 60000);
       if (twin) {
         const patch = {};
