@@ -1106,7 +1106,7 @@ function voiceFinish(text) {
 }
 function voiceStart(mode) {
   if (!voiceSupported()) { toast('Голосовий запис недоступний на цьому телефоні'); return; }
-  vText = ''; vMode = mode === 'lists' ? 'lists' : 'exp'; voiceUI('listen', '');
+  vText = ''; vMode = mode === 'lists' ? 'lists' : 'exp'; vT0 = Date.now(); vTries = 0; vUserStop = false; voiceUI('listen', '');
   document.querySelector('#vov .vhint').innerHTML = vMode === 'lists' ? 'Скажи: «<b>купити</b> два літри молока, хліб і 10 яєць», «<b>зробити</b> полагодити кран», «<b>заплановано</b> завтра о 10:30 лікар»' : 'Скажи суму, потім на що. Напр.: «250 гривень хліб і молоко»';
   if (navigator.vibrate) navigator.vibrate(40);
   if (NATIVE) { window.Android.startVoice(); return; }
@@ -1117,7 +1117,9 @@ function voiceStart(mode) {
   vrec.onend = () => { if (document.getElementById('vov')) { vrec = null; vText ? voiceFinish(vText) : voiceUI('err', 'Нічого не почуто — натисни «Скасувати» і спробуй ще'); } };
   try { vrec.start(); } catch (e) { voiceUI('err'); }
 }
+let vT0 = 0, vTries = 0, vUserStop = false;
 function voiceStop(cancel) {
+  vUserStop = true;
   if (cancel) { if (NATIVE) window.Android.cancelVoice(); else if (vrec) { vrec.onend = null; vrec.abort(); } voiceUI('close'); return; }
   if (NATIVE) { window.Android.stopVoice(); voiceUI('wait'); }
   else if (vrec) vrec.stop(); else voiceFinish(vText);
@@ -1127,7 +1129,15 @@ window.__voice = (ev, text) => {
   if (!document.getElementById('vov')) return;
   if (ev === 'partial') { vText = text; voiceUI('listen', text); }
   else if (ev === 'final') voiceFinish(text || vText);
-  else if (ev === 'error') { vText ? voiceFinish(vText) : voiceUI('err', 'Нічого не почуто — спробуй ще'); }
+  else if (ev === 'error') {
+    if (vText) { voiceFinish(vText); return; }
+    // Google-розпізнавання інколи обриває запис одразу або після короткої паузи (коди 5, 6, 7, 8, 11) — тихо слухаємо далі
+    const code = String(text || '');
+    if (!vUserStop && /^(5|6|7|8|11)$/.test(code) && vTries < 4 && Date.now() - vT0 < 20000) { vTries++; voiceUI('listen', ''); setTimeout(() => { if (document.getElementById('vov') && !vUserStop) window.Android.startVoice(); }, code === '8' || code === '5' ? 600 : 150); return; }
+    try { saveLists({ verr: { [me]: { code, at: Date.now(), tries: vTries } } }); } catch (e) {}
+    const why = { '1': 'немає інтернету', '2': 'немає інтернету', '3': 'мікрофон зайнятий іншою програмою', '9': 'немає дозволу на мікрофон', perm: 'немає дозволу на мікрофон', '4': 'сервер Google не відповідає', '12': 'українська мова недоступна для розпізнавання', '13': 'українська мова недоступна для розпізнавання' }[code];
+    voiceUI('err', why ? 'Не вдалося: ' + why : 'Нічого не почуто — спробуй ще, говори одразу після сигналу');
+  }
 };
 // довге натискання на вкладку «Витрачено»
 (() => {
