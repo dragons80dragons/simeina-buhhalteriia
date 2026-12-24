@@ -1498,6 +1498,8 @@ async function handleIncome(id, inc, at) {
   await setDoc(ref(m), { pin: { ['t' + id]: { who: inc.owner, amount: String(inc.amount), note: inc.note, at, sug: inc.slot || '', sugm: inc.month || m, inc: true } } }, { merge: true });
 }
 // Вікно-запитання для вхідних грошей: у яку виплату записати
+// примітка з банківського тексту без службового сміття: «Переказ від Коломієць Д.»
+const incNote = n => String(n || '').replace(/^••\s?\d{4}\s·\s/, '').replace(/PRIVAT24:?|ПРИВАТ24:?/gi, '').replace(/[+\-−]?\s?\d[\d\s .,]*\s?(₴|грн|UAH)/gi, '').replace(/\d\*\d{2}|\*\d{4}|••\d{4}|\b\d{1,2}[: ]\d{2}\b|NOVAPAY|БАЛ\.?.*$/gi, ' ').replace(/(\s+(и|і|від))+\s*$/i, '').replace(/\s{2,}/g, ' ').replace(/^[\s.,·]+|[\s.,·]+$/g, '');
 function openIncomeAsk(p, ref) {
   const sug = p.e.sug, sugm = p.e.sugm || p.m;
   let pick = sug ? sug + '|' + sugm : '';
@@ -1510,9 +1512,10 @@ function openIncomeAsk(p, ref) {
     (sug ? '<div class="small muted">У «' + esc(slotLabel(sug)) + '» за ' + monthWord(sugm) + ' вже є ' + fmt(num(((mdata(sugm).vals) || {})[sug])) + ' — сума додасться.</div>' : '<div class="small muted">Що це за гроші?</div>') +
     '<div class="chips" data-ips>' + mm.flatMap(m => slots.map(k => opt(k, m))).join('') +
     '<button type="button" class="chip' + (pick === 'bonus' ? ' on' : '') + '" data-ip="bonus" style="--c:#C9A227">Бонус+</button></div>' +
+    '<label class="f">За що (примітка для Бонус+)<input class="note" data-inote placeholder="Напр.: продаж планшета" value="' + esc(incNote(p.e.note)) + '"></label>' +
     '<button class="btn big" data-save>Записати</button><button type="button" class="btn big ghost" data-ign>Не записувати (свої гроші / не дохід)</button>', () => {
     if (!pick) { $sheet.querySelector('[data-ips]').classList.add('need'); return false; }
-    if (pick === 'bonus') setDoc(ref, { bonus: { ['p' + p.id]: { who: owner, amount: String(p.e.amount), note: p.e.note || 'Надходження', at: p.e.at } }, pin: { [p.id]: deleteField() } }, { merge: true });
+    if (pick === 'bonus') setDoc(ref, { bonus: { ['p' + p.id]: { who: owner, amount: String(p.e.amount), note: $sheet.querySelector('[data-inote]').value.trim() || 'Надходження', at: p.e.at } }, pin: { [p.id]: deleteField() } }, { merge: true });
     else {
       const [k, m] = pick.split('|'), cur = num(((mdata(m).vals) || {})[k]);
       setDoc(doc(db, 'families', fid, 'months', m), { vals: { [k]: String(Math.round((cur + num(p.e.amount)) * 100) / 100) } }, { merge: true });
