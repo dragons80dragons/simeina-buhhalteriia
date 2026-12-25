@@ -826,7 +826,7 @@ async function handleInbox1(id, x) {
     else if (r) {
       const d = new Date(at), m = d.getFullYear() + '-' + pad(d.getMonth() + 1);
       const pool = recentAuto.filter(e => !e.gone).concat(Object.entries((mdata(m).exp) || {}).map(([eid, e]) => ({ m, id: eid, ...e })));
-      const twin = pool.find(e => e.auto && e.who === who && e.src && e.src !== r.src && Math.abs(num(e.amount) - r.amount) < 0.01 && Math.abs((e.at || 0) - at) < 10 * 60000);
+      const twin = pool.find(e => e.auto && e.who === who && e.src && e.src !== 'both' && e.src !== r.src && Math.abs(num(e.amount) - r.amount) < 0.01 && Math.abs((e.at || 0) - at) < 60 * 60000); // Гаманець інколи запізнюється до пів години
       if (twin) {
         const patch = {};
         if (r.src === 'wallet') { patch.note = r.note; patch.mkey = r.mkey; if (!twin.catSure && r.catSure) patch.cat = r.cat; }
