@@ -80,6 +80,7 @@ const CATS = [
   ['comp', 'Комп\'ютери і запчастини', '#3A3F4B'],
   ['distill', 'Хобі — дистиляція', '#B07C1E'],
   ['beauty', 'Салони краси і тюнінг', '#00A3B8'],
+  ['stash', 'Відкладено до матраца', '#6D5BA8'],
   ['other', 'Різне', '#9AA19C']
 ];
 const CAT = Object.fromEntries(CATS.map(([id, name, color, ink]) => [id, { id, name, color, ink: ink || '#fff' }]));
@@ -650,7 +651,7 @@ function stashDo() {
       if (link) {
         e.lm = m; e.lid = lid; e.lk = op === 'in' ? 'exp' : 'bonus';
         const txt = (op === 'in' ? 'Перенесено до матрацу' : 'Перенесено з матрацу') + (c !== 'UAH' ? ' (' + fmtC(a, c) + ')' : '') + (note ? ' · ' + note : '');
-        const rec = op === 'in' ? { exp: { [lid]: { who: me, cat: 'other', amount: String(uah), note: txt, at: Date.now(), stash: true } } }
+        const rec = op === 'in' ? { exp: { [lid]: { who: me, cat: 'stash', amount: String(uah), note: txt, at: Date.now(), stash: true } } }
                                 : { bonus: { [lid]: { who: me, amount: String(uah), note: txt, at: Date.now(), stash: true } } };
         setDoc(doc(db, 'families', fid, 'months', m), rec, { merge: true });
       }
@@ -666,7 +667,7 @@ function stashDo() {
 function askLink(op, uah, cb) {
   const ov = document.createElement('div'); ov.className = 'vov';
   ov.innerHTML = '<div class="vbox"><div style="font-size:34px">🛏️</div><b style="font-size:18px">' + (op === 'in' ? 'Покласти ' : 'Забрати ') + esc(fmt(uah)) + '</b>' +
-    '<div class="small muted">' + (op === 'in' ? 'Якщо «до поточної бухгалтерії» — у «Витрачено → Різне» з\'явиться «Перенесено до матрацу».' : 'Якщо «до поточної бухгалтерії» — у «Бонус+» з\'явиться «Перенесено з матрацу».') + '</div>' +
+    '<div class="small muted">' + (op === 'in' ? 'Якщо «до поточної бухгалтерії» — у «Витрачено → Відкладено до матраца» з\'явиться «Перенесено до матрацу».' : 'Якщо «до поточної бухгалтерії» — у «Бонус+» з\'явиться «Перенесено з матрацу».') + '</div>' +
     '<button class="btn big" data-l="1">До поточної бухгалтерії</button><button class="btn big ghost" data-l="0">Поза бухгалтерією (лише матрац)</button><button class="btn ghost" data-l="x">Скасувати</button></div>';
   document.body.appendChild(ov);
   ov.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; ov.remove(); if (b.dataset.l !== 'x') cb(b.dataset.l === '1'); });
