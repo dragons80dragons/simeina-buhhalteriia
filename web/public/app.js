@@ -1156,6 +1156,7 @@ window.__voice = (ev, text) => {
 function renderAutoNative() {
   const A = window.Android, on = A.notifAccess(), bat = A.batteryOk(), xi = A.isXiaomi();
   let last = []; try { last = JSON.parse(A.lastBank()).reverse(); } catch (e) {}
+  const hid = st.lists.hideBank || {}; last = last.filter(x => !hid[bkey(x.text)]);
   const row = (ok, title, sub, act, btn) => '<div class="nrow ' + (ok ? 'ok' : 'bad') + '"><span class="nst">' + (ok ? '✓' : '!') + '</span><span class="sc"><b>' + title + '</b><small>' + sub + '</small></span>' + (act ? '<button class="btn' + (ok ? ' ghost' : '') + '" data-act="' + act + '">' + btn + '</button>' : '') + '</div>';
   return '<div class="top" style="justify-content:flex-start;gap:4px"><button class="back" data-act="back" aria-label="Назад"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></button>' +
     '<div><h1 style="font-size:20px">⚙️ Автозапис витрат</h1><div class="small muted">Телефон: <b>' + WHO_N(me) + '</b> · версія ' + esc(A.version()) + '</div></div></div>' +
@@ -1167,9 +1168,12 @@ function renderAutoNative() {
     '</section>' +
     voiceSection() + cardsSection() +
     '<section class="card"><h2>Нагадування «Заплановано»</h2><div class="small muted">Приходять як системні сповіщення зі звуком, навіть коли застосунок закритий.</div><button class="btn ghost" data-act="n_test">Перевірити (сигнал за 10 с)</button></section>' +
-    '<section class="card"><h2>Останні сповіщення банку</h2>' + (last.length ? last.slice(0, 8).map(x => { const t0 = num(x.at), at = t0 > 1e12 ? t0 : t0 > 1e9 ? t0 * 1000 : Date.now(), lab = classifyPush(x.text, me, at); return '<div class="srow ' + (/не враховано|не дохід/.test(lab) ? '' : 'bys') + '"><span class="et"><b>' + lab + '</b><small>' + esc(x.text) + ' · ' + stDate(x.at) + '</small></span></div>'; }).join('') : '<div class="small muted">Ще не було. Зроби оплату — тут з\'явиться, що прийшло і як розпізналось.</div>') + '</section>' +
+    '<section class="card"><h2>Останні сповіщення банку</h2>' + (last.length ? last.slice(0, 8).map(x => { const t0 = num(x.at), at = t0 > 1e12 ? t0 : t0 > 1e9 ? t0 * 1000 : Date.now(), lab = classifyPush(x.text, me, at); return '<div class="srow ' + (/не враховано|не дохід/.test(lab) ? '' : 'bys') + '"><span class="et"><b>' + lab + '</b><small>' + esc(x.text) + ' · ' + stDate(x.at) + '</small></span><button class="x" data-act="bhide" data-k="' + bkey(x.text) + '" aria-label="Прибрати">✕</button></div>'; }).join('') : '<div class="small muted">Ще не було. Зроби оплату — тут з\'явиться, що прийшло і як розпізналось.</div>') + '</section>' +
     '<button class="btn ghost" data-act="n_upd" style="width:100%">Перевірити оновлення застосунку</button></div>';
 }
+// ключ сповіщення для приховування з історії
+function bkey(t) { let h = 0; for (const ch of String(t || '').replace(/\s+/g, ' ').trim()) h = (h * 31 + ch.charCodeAt(0)) | 0; return 'h' + (h >>> 0).toString(36); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-act=bhide]'); if (!b) return; e.stopPropagation(); saveLists({ hideBank: { [b.dataset.k]: true } }); b.closest('.srow').remove(); }, true);
 window.__nativeResume = () => { if (st.screen === 'auto') render(); };
 window.__openTab = t => { st.tab = t; st.screen = 'main'; render(); };
 window.__back = () => {
