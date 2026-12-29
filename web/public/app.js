@@ -710,7 +710,12 @@ function catByShop(t) {
   return { cat: '', store: '' };
 }
 const AMT = /(?<![\dA-Za-zА-Яа-яІіЇїЄєҐґ])([+\-−]?)\s*(\d{1,3}(?:[\s ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(UAH|ГРН|₴)/gi;
+// «-4.2$(190.91₴)» → «-190.91₴ (4.2$)»: беремо суму в гривнях
+const fxFix = t => String(t || '').replace(/([+\-−]?)\s?(\d[\d\s .,]*)\s?([$€£]|USD|EUR|PLN|GBP)\s?\(\s?(\d[\d\s .,]*)\s?(?:₴|грн|UAH)\s?\)/gi, (m, sg, a, c, u) => sg + u.trim() + '₴');
+const fxOf = t => { const m = String(t || '').match(/(\d[\d .,]*)\s?([$€£]|USD|EUR|PLN|GBP)\s?\(\s?\d[\d\s .,]*\s?(?:₴|грн|UAH)\s?\)/i); return m ? m[1].trim() + ' ' + m[2] : ''; };
 function parseBankPush(text) {
+  const fx = fxOf(text);
+  if (fx) { const r = parseBankPush(fxFix(text)); if (r && r.note !== undefined) r.note = (r.note ? r.note + ' · ' : '') + fx; return r; }
   const raw = String(text || '').replace(/\s+/g, ' ').trim();
   const U = raw.toUpperCase();
   if (!raw || /ТЕСТ АВТОЗАПИСУ/.test(U)) return { test: true };
@@ -746,7 +751,7 @@ function parseBankPush(text) {
   let cat = '', catWord = '';
   for (const p2 of parts) { for (const [r2, c] of PRIVAT_CATS) if (r2.test(p2.toUpperCase())) { cat = c; catWord = p2; break; } if (cat) break; }
   // загальні назви розділів Привату («Послуги. NovaPay») — це не магазин
-  const GENERIC = /^(ПОСЛУГИ|ІНШЕ|РІЗНЕ|ПОКУПКИ|ІНШІ ВИТРАТИ|ОПЛАТА ПОСЛУГ|СЕРВІСИ|ТОВАРИ)$/i;
+  const GENERIC = /^(ЦИФРОВІ ТОВАРИ|ПОСЛУГИ|ІНШЕ|РІЗНЕ|ПОКУПКИ|ІНШІ ВИТРАТИ|ОПЛАТА ПОСЛУГ|СЕРВІСИ|ТОВАРИ)$/i;
   const shopPart = parts.find(z => z !== catWord && !GENERIC.test(z.trim())) || '';
   const c2 = catByShop(raw);
   if (!cat) cat = c2.cat;
@@ -1449,7 +1454,7 @@ const slotLabel = k => { for (const w of ['s', 'd']) for (const g of SLOTS[w]) f
 const slotOwner = k => (k[0] === 'd' ? 'd' : 's');
 const monthWord = m => NAMES[parseInt(m.slice(5), 10) - 1];
 function parseIncome(raw, who, at0) {
-  raw = deLat(raw);
+  raw = fxFix(deLat(raw));
   const U = raw.toUpperCase().replace(/ЗАРОБІТНА ПЛАТА\s*\/\s*ІНШІ ВИПЛАТИ/g, 'НАДХОДЖЕННЯ');
   const words = /ЗАРАХУВАН|ЗАРАХОВАН|НАДХОДЖ|ЗАРПЛАТ|ЗАР\.?\s?ПЛАТ|АВАНС|ПЕНСІ|ПФУ|ВИПЛАТ|ПРЕМІ|ЗАРОБІТН/.test(U);
   let amount = 0, sign = '', m; AMT.lastIndex = 0;
