@@ -238,8 +238,9 @@ function render() {
     const rows = bonusList(w).reverse().map(b => {
       const d = new Date(b.at || 0);
       return '<div class="card"><div class="small muted">' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear() + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '</div>' +
-        '<div>' + (esc(b.note) || '<span class="muted">Без примітки</span>') + '</div>' +
-        '<label class="f">Сума, ₴<input inputmode="decimal" data-bonus="' + esc(b.id) + '" value="' + esc(b.amount) + '"></label></div>';
+        '<label class="f">За що<input class="note" data-bnote="' + esc(b.id) + '" placeholder="Без примітки" value="' + esc(b.note || '') + '"></label>' +
+        '<label class="f">Сума, ₴<input inputmode="decimal" data-bonus="' + esc(b.id) + '" value="' + esc(b.amount) + '"></label>' +
+        '<button type="button" class="btn ghost del" data-bdel="' + esc(b.id) + '" style="width:100%">Видалити запис</button></div>';
     }).join('');
     $app.innerHTML =
       '<div class="top" style="justify-content:flex-start;gap:4px"><button class="back" data-act="back" aria-label="Назад"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></button>' +
@@ -1818,6 +1819,7 @@ $app.addEventListener('click', e => {
   else if (t.dataset.act === 'sdel') { const [sm0, si0] = t.dataset.sid.split('|'); const se = ((st.all[sm0] || {}).stash || {})[si0] || ((mdata(sm0).stash || {})[si0]); if (se && se.link && se.lm && se.lid && confirm('Видалити цей запис з історії матрацу разом із пов\'язаним записом у бухгалтерії?')) { setDoc(doc(db, 'families', fid, 'months', se.lm), { [se.lk]: { [se.lid]: deleteField() } }, { merge: true }); setDoc(doc(db, 'families', fid, 'months', sm0), { stash: { [si0]: deleteField() } }, { merge: true }); } else if (!(se && se.link) && confirm('Видалити цей запис з історії матрацу?')) { const [m, id] = t.dataset.sid.split('|'); setDoc(doc(db, 'families', fid, 'months', m), { stash: { [id]: deleteField() } }, { merge: true }); } }
   else if (t.dataset.ladd) openItem(t.dataset.ladd);
   else if (t.dataset.lact) listAction(t.dataset.lact, t.dataset.l, t.dataset.id);
+  else if (t.dataset.bdel) { const b = (st.data.bonus || {})[t.dataset.bdel]; if (b && confirm('Видалити «' + (b.note || 'запис') + '» ' + fmt(num(b.amount)) + '?')) { save({ bonus: { [t.dataset.bdel]: deleteField() } }); setTimeout(render, 300); } }
 });
 $app.addEventListener('input', e => { const k = e.target.dataset.sf; if (k) { e.target.classList.remove('need'); updStashForm(k); } });
 $app.addEventListener('change', e => {
@@ -1825,6 +1827,7 @@ $app.addEventListener('change', e => {
   if (t.dataset.act === 'month') { st.month = t.value; st.screen = 'main'; subscribe(); render(); }
   else if (t.dataset.field) save({ [t.dataset.field]: t.value.trim() });
   else if (t.dataset.bonus) save({ bonus: { [t.dataset.bonus]: { amount: t.value.trim() } } });
+  else if (t.dataset.bnote) save({ bonus: { [t.dataset.bnote]: { note: t.value.trim() } } });
 });
 
 render();
